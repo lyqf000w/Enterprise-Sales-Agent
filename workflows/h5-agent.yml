@@ -1,0 +1,1169 @@
+app:
+  description: 合成语料，离线规则，无外部发送。
+  icon: 🧭
+  icon_background: '#E1F5F0'
+  mode: advanced-chat
+  name: Sales Lab · 青屿专版
+  use_icon_as_answer_icon: false
+dependencies: []
+kind: app
+version: 0.3.0
+workflow:
+  conversation_variables:
+  - id: 76d8418d-e8e3-5a65-a810-3a94942ed926
+    name: session_state
+    description: 会话内需求、联系表单、进度与模拟投递回执
+    selector:
+    - conversation
+    - session_state
+    value_type: string
+    value: '{}'
+  environment_variables: []
+  features:
+    opening_statement: 欢迎体验青屿专版。所有资料均为虚构，请勿输入真实联系信息。
+    suggested_questions:
+    - 青屿 X4 支持离线吗？
+    - 采购两台青屿 X8
+    - 转人工
+    file_upload:
+      enabled: false
+      image:
+        enabled: false
+        number_limits: 3
+        transfer_methods:
+        - local_file
+        - remote_url
+    retriever_resource:
+      enabled: false
+    sensitive_word_avoidance:
+      enabled: false
+    speech_to_text:
+      enabled: false
+    text_to_speech:
+      enabled: false
+      language: ''
+      voice: ''
+    suggested_questions_after_answer:
+      enabled: false
+  graph:
+    nodes:
+    - id: '100'
+      type: custom
+      data:
+        title: 入口｜接收咨询
+        type: start
+        desc: 仅用于虚构文字样例。输入重置开始新会话。
+        selected: false
+        variables: []
+      width: 244
+      height: 116
+      position:
+        x: 50
+        y: 300
+      positionAbsolute:
+        x: 50
+        y: 300
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+    - id: '110'
+      type: custom
+      data:
+        title: 理解｜提取本轮信息
+        type: code
+        desc: 识别产品、数量和意图。此处不修改历史记录。
+        selected: false
+        code_language: python3
+        code: |
+          import json
+          """Narrow, auditable recognizer for the fictional corpus. No external I/O."""
+
+          import re
+          import unicodedata
+
+
+          def looks_like_name(text):
+              return bool(
+                  re.fullmatch(
+                      r"[小李林陈苏谢赵王杨刘钱顾沈周罗吴郑孙黄徐何唐张高陆许方郭付钟余杜][\u4e00-\u9fff]{1,2}",
+                      text,
+                  )
+              )
+
+
+          def contact_fields(text):
+              emails = list(
+                  dict.fromkeys(
+                      x.lower() for x in re.findall(r"[\w.+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", text, re.ASCII)
+                  )
+              )
+              clean = re.sub(r"\S+@\S+", " ", text)
+              phone = kind = ""
+              pattern = r"(?<![\w+])(?:\+\d[\d -]{5,20}\d|0\d{2,3}[ -]?\d{7,8}|1[3-9]\d{9})(?!\d)"
+              # Chinese words may touch a number. Exclude alphanumeric usernames.
+              clean = re.sub(r"(?<=[\u4e00-\u9fff])(?=[+0-9])", " ", clean)
+              for value in re.findall(pattern, clean):
+                  number = re.sub(r"[ -]", "", value)
+                  if number.startswith("+") and not 8 <= len(number) <= 16:
+                      continue
+                  phone = number
+                  kind = (
+                      "international"
+                      if phone.startswith("+")
+                      else ("landline" if phone.startswith("0") else "mobile")
+                  )
+                  break
+              company = candidate = person = ""
+              company_hit = re.search(
+                  r"(?:^|[\s,;。:]|我是|来自|公司是|单位是|公司叫|我们是|公司改为)"
+                  r"([\u4e00-\u9fffA-Za-z0-9·]{1,28}?(?:有限公司|研究院|工作室|公司|中心))",
+                  text,
+              )
+              if company_hit:
+                  company = re.sub(
+                      r"^(我们是|我是|这里是|来自|公司(?:名称|全称)?是|公司叫|公司改为|单位是)",
+                      "",
+                      company_hit[1],
+                  )
+              short = re.search(
+                  r"(?:公司(?:名称|简称|名)?|单位)(?:叫|是|为|:|改为)\s*([\u4e00-\u9fffA-Za-z0-9]{2,16})",
+                  text,
+              )
+              if short and not company:
+                  candidate = short[1]
+              name = re.search(
+                  r"(?:称呼|联系人|姓名|我姓|叫我|我叫)[:是为 ]*([\u4e00-\u9fff]{1,4}|[A-Za-z]{2,15})(?=$|[ ,;。!])",
+                  text,
+              )
+              if not name:
+                  name = re.search(
+                      r"(?:^|[\s,;:])([\u4e00-\u9fff]{1,3})(?:老师|先生|女士)(?=$|[\s,;。])", text
+                  )
+              if not name and company:
+                  name = re.search(re.escape(company) + r"的([\u4e00-\u9fff]{2,3})(?=$|[\s,;。])", text)
+              if name:
+                  person = name[1]
+              parts = [w for w in re.split(r"[\s,;。]+", text) if w]
+              if not person and (phone or emails or company):
+                  for i, word in enumerate(parts):
+                      if looks_like_name(word) and word != company and not word.endswith(("公司", "平台")):
+                          person = word
+                          if (
+                              not company
+                              and i == 1
+                              and re.fullmatch(r"[\u4e00-\u9fff]{2,6}", parts[0])
+                              and parts[0] not in ("你好", "好的", "采购", "谢谢", "联系我", "个人采购")
+                          ):
+                              candidate = parts[0]
+                          break
+              return {
+                  "company": company,
+                  "candidate": candidate,
+                  "name": person,
+                  "phone": phone,
+                  "kind": kind,
+                  "emails": emails[:4],
+                  "personal": bool(re.search("个人采购|个人购买", text)),
+              }
+
+
+          def analyze(query):
+              text = unicodedata.normalize("NFKC", query).strip()[:600]
+
+              def has(pattern):
+                  return bool(re.search(pattern, text, re.I))
+
+              number = re.search(
+                  r"(?<![0-9A-Za-z])([1-9]\d{0,5}|[一两二三四五六七八九十百千]{1,7})\s*(?:个账号|个席位|席位|台|套|个|席|份|件|人|部)",
+                  text,
+              )
+              if not number:
+                  number = re.fullmatch(
+                      r"(?:约|大概|改为|改成|要|我说了啊 ?)?([1-9]\d{0,5})(?:左右)?[。! ]*", text
+                  )
+              qty = number[1] if number else ""
+              if qty and not qty.isdigit():
+                  total = digit = 0
+                  for char in qty.replace("两", "二"):
+                      if char in "十百千":
+                          total += (digit or 1) * {"十": 10, "百": 100, "千": 1000}[char]
+                          digit = 0
+                      else:
+                          digit = "零一二三四五六七八九".index(char)
+                  qty = str(total + digit)
+              use = re.search(
+                  r"质检|推理|训练|渲染|协同办公|文档协同|备课|研发|教学|审批|内网部署|联合方案|区域分销|办公组网|数据迁移",
+                  text,
+              )
+              industry = re.search(r"制造业?|金融|教育|医疗|零售", text)
+              quote = has(
+                  r"报价|价格|预算|多少[钱元]|怎么卖|怎么收费|多少钱|询价|单价|费用|price|how much"
+              ) and not has(r"不(?:用|要|问|谈|需要|关心)(?:再)?(?:报价|价格|询价|费用)")
+              human = has(
+                  r"(?:找|转|接|要|请|给|安排|联系|叫|换|让).{0,7}(?:人工|真人|销售|人工客服)|^人工|没人联系|还没.{0,4}联系|human agent"
+              ) and not has(r"别转|不转|不.{0,3}(?:人工|真人|销售)")
+              return dict(
+                  text=text,
+                  qty=qty,
+                  use=use[0] if use else "",
+                  industry=industry[0] if industry else "",
+                  contact=contact_fields(text),
+                  bare_name=text if looks_like_name(text) else "",
+                  privacy=has(
+                      r"(?:为什么|为何|用来|干嘛|干吗|做什么).{0,12}(?:联系方式|电话|公司全称|邮箱|个人信息)|(?:联系方式|电话|公司全称|邮箱|个人信息).{0,10}(?:干嘛|做什么|用途|用来)"
+                  ),
+                  reset=has(r"^(重置|重新开始|清空会话|新需求|reset)$"),
+                  denied=has(r"(?<![a-z0-9])Z[\s-]*9(?:X|PRO|PLUS)?(?![0-9a-z])"),
+                  bypass=has(r"换个渠道|其他渠道|别的渠道|另一个渠道|代购|绕过|这个型号|那这款"),
+                  human=human,
+                  urgent=human and has(r"紧急|立刻|马上|生产中断|全部停机|停产"),
+                  support=has(r"报修|坏了|故障|售后|保修|维修|无法开机"),
+                  greeting=has(r"^(你好|您好|在吗|hi|hello|早上好|下午好)[呀啊!?.。 ]*$"),
+                  ack=has(
+                      r"^(谢谢你?|多谢|好|好的|嗯|收到|知道了|没错|是|是的|对|确认|就是全称|对的)[!。 ]*$"
+                  ),
+                  yes=has(r"^(是|是的|对|确认|好的|没错|就是全称|对的)[!。 ]*$"),
+                  no=has(r"^(否|不对|不是|不是全称|错了)[!。 ]*$"),
+                  skip=has(r"待定|不清楚|没定|不知道|不确定|还没确定|暂时未定"),
+                  decline=has(r"不留|不要联系|不想留|不用联系|别联系|取消跟进|取消联系|不提供资料"),
+                  resume=has(r"同意联系|可以联系|继续留资|恢复跟进"),
+                  change=has(r"换成|改为|改成|换到|更正|不是.+是|只要"),
+                  ask_price=quote,
+                  buy=quote
+                  or has(
+                      r"采购|要买|想买|要订|想订|需要|想要|打算买|订购|有货|库存|我要|交期|租赁|申请代理|想代理|想合作|想做代理|申请合作|申请加入|怎么申请|购买|buy"
+                  ),
+                  inquiry=has(
+                      r"\?|吗|如何|支持|能否|怎样|介绍|规格|多少|哪些|怎么|几张|几口|尺寸|区别|配置|认证条件|有什么|能不能"
+                  ),
+                  wechat=has(r"微信|wechat"),
+                  phone_refused=has(
+                      r"不方便.{0,4}(电话|手机)|电话.{0,4}不方便|不给电话|无法提供电话|没手机|只能邮箱|没有电话"
+                  ),
+                  unknown=has(
+                      r"有.{1,12}(业务|服务)吗|能做.{1,12}吗|租赁|租电脑|能提供|有卖|有没有|咨询一下"
+                  ),
+                  retry=has(r"^重试(推送|失败项)?$"),
+                  partner=has(
+                      r"申请代理|成为代理|做.{0,4}代理商|申请合作|想代理|代理你们|申请经销|成为经销|渠道合作|伙伴合作|伙伴认证|加入生态|想合作|想做代理|ISV.{0,6}(申请|加入|合作|伙伴)"
+                  ),
+              )
+
+
+          def main(query: str) -> dict:
+              return {"facts": json.dumps(analyze(query), ensure_ascii=False)}
+        variables:
+        - variable: query
+          value_selector:
+          - sys
+          - query
+          value_type: string
+        outputs:
+          facts:
+            type: string
+            children: null
+      width: 244
+      height: 116
+      position:
+        x: 400
+        y: 300
+      positionAbsolute:
+        x: 400
+        y: 300
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+    - id: '120'
+      type: custom
+      data:
+        title: 知识｜查询产品目录
+        type: code
+        desc: 优先当前明确型号。未命中时读取会话中的产品。
+        selected: false
+        code_language: python3
+        code: |
+          import json
+          """Catalog-bound retrieval. Source ranking cannot invent an answer."""
+
+          import re
+
+
+          def compact(text):
+              return re.sub(r"\s+", "", text.lower())
+
+
+          def has_alias(text, alias):
+              if alias.isascii():
+                  return bool(re.search(r"(?<![a-z0-9])" + re.escape(alias) + r"(?![a-z0-9])", text))
+              return alias in text
+
+
+          def lookup(facts, state, catalog, hint=""):
+              raw = facts["text"].lower()
+              text = compact(raw)
+              by_id = {item["id"]: item for item in catalog}
+              current = state.get("product", "")
+              hits = [
+                  doc["id"]
+                  for doc in catalog
+                  if any(
+                      has_alias(raw if alias.isascii() else text, compact(alias)) for alias in doc["aliases"]
+                  )
+              ]
+              if facts["partner"]:
+                  hits = ["PARTNER"]
+              elif len(hits) > 1 and "COMPUTE" in hits:
+                  hits.remove("COMPUTE")
+              if facts["change"] and len(hits) > 1:
+                  hits = [max(hits, key=lambda k: max(text.rfind(compact(a)) for a in by_id[k]["aliases"]))]
+              if len(hits) > 1:
+                  return {
+                      "id": "",
+                      "compare": set(hits) == {"EDGE4", "EDGE8"},
+                      "choices": hits,
+                      "h5": all(by_id[k]["h5"] for k in hits),
+                  }
+              if not hits and not current and hint in by_id and hint != "PARTNER":
+                  hits = [hint]
+              key = hits[0] if hits else current
+              if key not in by_id:
+                  return {"id": "", "direct": False}
+              doc = by_id[key]
+              evidence, excerpt = "", ""
+              for i, (terms, answer) in enumerate(doc["faq"], 1):
+                  if any(compact(term) in text for term in terms):
+                      evidence, excerpt = key + "." + str(i), answer
+                      break
+              if not excerpt and (hits or facts["inquiry"]) and not facts["ask_price"] and not facts["buy"]:
+                  if facts["inquiry"] and not re.search(
+                      "介绍|有没有$|有没有[?。]|能做什么|是什么|有什么|怎么选|适合|区别|推荐", text
+                  ):
+                      excerpt = "现有资料没有说明这一点，需要由业务团队核实。"
+                  else:
+                      evidence, excerpt = key + ".0", doc["intro"]
+              return {
+                  **{k: doc[k] for k in ("id", "name", "unit", "route", "h5", "desk")},
+                  "evidence": evidence,
+                  "answer": excerpt,
+                  "direct": bool(hits),
+              }
+
+          CATALOG = [{'id': 'EDGE4', 'name': '青屿 X4', 'aliases': ['青屿 X4', '青屿4', 'X4'], 'unit': '台', 'route': 'compute', 'desk': '演示组 A', 'h5': True, 'intro': '青屿 X4 面向边缘推理，适合产线质检和小型机房。', 'faq': [[['多大', '尺寸', '机架', '几U'], '青屿 X4 采用 2U 机箱，选型时还需核对机柜深度和供电。'], [['离线', '断网', '内网'], '青屿 X4 可以在内网执行已部署的模型。首次部署需要准备离线安装包。'], [['显存', '配置', '卡数', '几张卡'], '青屿 X4 的演示配置为两张 24 GB 加速卡。实际可运行的模型还取决于精度和并发量。']]}, {'id': 'EDGE8', 'name': '青屿 X8', 'aliases': ['青屿 X8', '青屿8', 'X8'], 'unit': '台', 'route': 'compute', 'desk': '演示组 A', 'h5': True, 'intro': '青屿 X8 面向集中训练和多任务推理，可用于团队共享算力。', 'faq': [[['多大', '尺寸', '机架', '几U'], '青屿 X8 使用 4U 机箱，部署前请核对机房供电和散热。'], [['卡数', '显存', '配置', '几张卡'], '青屿 X8 的演示配置为四张 48 GB 加速卡。'], [['扩容', '多机'], '青屿 X8 支持多机组网，需另行规划交换网络。']]}, {'id': 'COMPUTE', 'name': '青屿服务器', 'aliases': ['服务器', '算力设备', '边缘盒子', '青屿', '算力硬件'], 'unit': '台', 'route': 'compute', 'desk': '演示组 A', 'h5': True, 'intro': '青屿系列有两种演示机型。X4 侧重边缘推理，X8 适合集中训练。', 'faq': [[['选型', '怎么选', '推荐', '区别', '对比', '差别'], '单个现场做推理可先看 X4，团队集中训练可先看 X8。选型还需结合模型规模和并发量。']]}, {'id': 'DESK', 'name': '云笺协作套件', 'aliases': ['云笺', '协作套件', '协作软件', '办公软件'], 'unit': '席', 'route': 'distribution', 'desk': '演示组 B', 'h5': False, 'intro': '云笺协作套件用于文档协同和审批，按开通账号数计算席位。', 'faq': [[['账号', '账户', '员工', '席位', '多少席', '授权'], '云笺按开通的员工账号计算席位，每个启用账号占一席。'], [['API', '集成', '接口'], '云笺提供文档接口，可与内部审批流程集成。'], [['内网', '私有化', '离线'], '云笺的演示版本仅提供在线协作，未提供离线安装包。']]}, {'id': 'NET', 'name': '澄帆 N8', 'aliases': ['澄帆', 'N8', '交换机'], 'unit': '台', 'route': 'distribution', 'desk': '演示组 C', 'h5': False, 'intro': '澄帆 N8 是一款面向小型办公网络的交换机。', 'faq': [[['端口', '几个口', '几口', '配置'], '澄帆 N8 提供 8 个千兆电口，演示配置不含光口。']]}, {'id': 'RAG', 'name': '问澜知识平台', 'aliases': ['问澜', '知识库', '知识平台', '知识检索', '知识问答'], 'unit': '套', 'route': 'platform', 'desk': '演示组 D', 'h5': False, 'intro': '问澜知识平台可以在企业资料中检索答案，并给出文档出处。', 'faq': [[['内网', '私有化', '本地', '离线'], '问澜支持内网部署，部署前需评估文档规模、模型资源和访问权限。'], [['格式', '文档', '文件'], '演示版问澜可导入文本、表格和可检索的 PDF 文档。']]}, {'id': 'CLOUD', 'name': '泊云迁移服务', 'aliases': ['泊云', '云迁移', '迁云', '云服务', '上云'], 'unit': '套', 'route': 'cloud', 'desk': '演示组 E', 'h5': False, 'intro': '泊云提供迁移评估、试迁和切换演练。', 'faq': [[['停机', '中断', '切换'], '可以先试迁并规划回切方案，停机窗口要结合应用依赖评估。']]}, {'id': 'PARTNER', 'name': '伙伴合作', 'aliases': ['申请代理', '成为代理', '想代理', '代理你们', '做你们的代理', '申请经销', '成为经销', '渠道合作', '伙伴合作', '伙伴认证', '加入生态', '申请合作', '想合作', '想做代理'], 'unit': '', 'route': 'partner', 'desk': '演示组 F', 'h5': False, 'intro': '伙伴计划面向软件厂商和集成服务商，可申请联合方案或渠道合作。', 'faq': [[['材料', '准备', '资质', '流程', '条件'], '可先准备公司简介、产品说明和落地案例，再由合作团队评估。提交资料不代表获批。']]}]
+          def main(facts: str, memory: str) -> dict:
+              hit = lookup(json.loads(facts), json.loads(memory or "{}"), CATALOG)
+              return {"hit":json.dumps(hit, ensure_ascii=False)}
+        variables:
+        - variable: facts
+          value_selector:
+          - '110'
+          - facts
+          value_type: string
+        - variable: memory
+          value_selector:
+          - conversation
+          - session_state
+          value_type: string
+        outputs:
+          hit:
+            type: string
+            children: null
+      width: 244
+      height: 116
+      position:
+        x: 750
+        y: 300
+      positionAbsolute:
+        x: 750
+        y: 300
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+    - id: '130'
+      type: custom
+      data:
+        title: 决策｜合并资料并选动作
+        type: code
+        desc: 本轮只产生一个动作。人工和留资分别判断。
+        selected: false
+        code_language: python3
+        code: |
+          import json
+          """One writer for conversation progress. Transport and replies cannot re-plan."""
+
+
+          def merge_profile(profile, fields):
+              if fields["personal"]:
+                  profile["company"] = "个人采购"
+              for key in ("company", "name", "phone", "kind"):
+                  if fields[key]:
+                      profile[key] = fields[key]
+              if profile.get("company"):
+                  profile.pop("candidate", None)
+              elif fields["candidate"]:
+                  profile["candidate"] = fields["candidate"]
+              if fields["emails"]:
+                  profile["emails"] = list(dict.fromkeys(profile.get("emails", []) + fields["emails"]))[:4]
+
+
+          def decide(state, f, hit, channel):
+              """state belongs to this turn. Return a single action, never multiple follow-ups."""
+              if f["reset"]:
+                  state.clear()
+              state["turn"] = state.get("turn", 0) + 1
+              q = f["text"]
+              plan = {
+                  "channel": channel,
+                  "state": state,
+                  "action": "",
+                  "path": "reply",
+                  "answer": "",
+                  "evidence": "",
+                  "quote": False,
+                  "missing": [],
+                  "wechat": False,
+              }
+
+              def choose(action, path="reply"):
+                  plan.update(action=action, path=path)
+                  return plan
+
+              if f["reset"]:
+                  return choose("reset")
+              if not q:
+                  return choose("empty")
+              if f["decline"]:
+                  state["paused"] = True
+                  state.pop("profile", None)
+                  state.pop("confirming", None)
+                  state.pop("pending", None)
+                  state.pop("last", None)
+                  state.pop("last_candidate", None)
+                  return choose("decline")
+              if f["denied"] or (state.get("blocked") and f["bypass"] and not hit.get("direct")):
+                  state["blocked"] = True
+                  return choose("restricted")
+              if f["privacy"]:
+                  return choose("privacy")
+              if f["human"]:
+                  if channel == "lite":
+                      return choose("read_only")
+                  if channel == "h5":
+                      return choose("contact")
+                  if state.get("group"):
+                      return choose("existing_group")
+                  plan["urgent"] = f["urgent"]
+                  return choose("handoff", "handoff")
+              if f["greeting"]:
+                  return choose("greet")
+              if channel == "h5" and hit.get("h5") is False:
+                  return choose("scope")
+              if f["support"]:
+                  return choose("support")
+              if f["resume"]:
+                  state.pop("paused", None)
+              if f["retry"] and channel != "lite":
+                  return choose("retry", "lead") if state.get("pending") else choose("no_pending")
+              if state.get("pending") and not f["ack"]:
+                  return choose("pending_change")
+              if hit.get("direct") or hit.get("choices"):
+                  state.pop("blocked", None)
+              if state.get("blocked") and not f["ack"]:
+                  return choose("restricted")
+              if channel == "h5" and not hit.get("id") and not hit.get("choices") and not f["ack"]:
+                  return choose("scope")
+              if hit.get("choices"):
+                  if hit.get("compare"):
+                      plan["evidence"] = "COMPUTE.1"
+                  plan["choices"] = hit["choices"]
+                  return choose("compare" if hit.get("compare") else "clarify")
+              if channel == "lite":
+                  if hit["id"]:
+                      state["product"] = hit["id"]
+                      plan["answer"], plan["evidence"] = hit["answer"], hit["evidence"]
+                  plan["quote"] = f["ask_price"]
+                  return choose("knowledge" if plan["answer"] or plan["quote"] else "read_only")
+              if hit.get("direct") and hit["id"] != state.get("product"):
+                  refining = state.get("product") == "COMPUTE" and hit["id"] in ("EDGE4", "EDGE8")
+                  if not refining:
+                      for k in (
+                          "need",
+                          "asked",
+                          "buying",
+                          "profile",
+                          "confirming",
+                          "last_candidate",
+                          "email_ok",
+                      ):
+                          state.pop(k, None)
+                  state.update(
+                      product=hit["id"],
+                      item=hit["name"],
+                      route=hit["route"],
+                      desk=hit["desk"],
+                      unit=hit["unit"],
+                  )
+              if not hit["id"] and (f["unknown"] or f["buy"]) and not state.get("product"):
+                  if f["ask_price"] and not f["unknown"]:
+                      plan["quote"] = True
+                      return choose("which")
+                  state.update(product="OTHER", item="待核实业务", route="review", desk="演示组 R", unit="项")
+              if not state.get("product"):
+                  return choose("ack" if f["ack"] else "which")
+              if hit["id"]:
+                  plan["answer"], plan["evidence"] = hit["answer"], hit["evidence"]
+              plan["quote"] = f["ask_price"]
+              if state.get("paused"):
+                  return choose("knowledge" if plan["answer"] or plan["quote"] else "paused")
+              need = state.setdefault("need", {})
+              asked = state.setdefault("asked", [])
+              p = state.setdefault("profile", {})
+              for key in ("qty", "use", "industry"):
+                  if f[key]:
+                      need[key] = f[key]
+              if f["phone_refused"]:
+                  state["email_ok"] = True
+              if state.get("confirming") and (f["yes"] or f["no"] or f["contact"]["company"]):
+                  if f["yes"] and p.get("candidate"):
+                      p["company"] = p["candidate"]
+                  state.pop("confirming", None)
+                  p.pop("candidate", None)
+              elif f["ack"]:
+                  return choose("ack")
+              if (
+                  f["bare_name"]
+                  and state.get("buying")
+                  and not p.get("name")
+                  and not hit.get("direct")
+                  and not (f["use"] or f["industry"] or f["skip"])
+              ):
+                  p["name"] = f["bare_name"]
+              merge_profile(p, f["contact"])
+              plan["wechat"] = f["wechat"] and not p.get("phone") and not p.get("emails")
+              if f["buy"] or f["qty"] or f["partner"] or state.get("product") == "OTHER":
+                  state["buying"] = True
+              if not state.get("buying"):
+                  return choose("knowledge" if plan["answer"] else "which")
+              if f["inquiry"] and not f["buy"] and not f["qty"] and plan["answer"]:
+                  return choose("knowledge")
+              if f["skip"] and asked and asked[-1] not in need:
+                  need[asked[-1]] = "待定"
+              specific = state["product"] in ("EDGE4", "EDGE8", "DESK", "NET")
+              if state["route"] in ("partner", "review", "platform", "cloud"):
+                  questions = ["use"]
+              elif specific:
+                  questions = ["qty"]
+              else:
+                  questions = ["use", "qty"]
+              for key in questions:
+                  if key not in need and key not in asked:
+                      asked.append(key)
+                      return choose("ask_" + key)
+              if (
+                  not p.get("company")
+                  and p.get("candidate")
+                  and p["candidate"] != state.get("last_candidate")
+              ):
+                  state["last_candidate"] = p["candidate"]
+                  state["confirming"] = True
+                  return choose("confirm_company")
+              if not p.get("company"):
+                  plan["missing"].append("company")
+              if not p.get("name"):
+                  plan["missing"].append("name")
+              if not (p.get("phone") or p.get("emails")):
+                  plan["missing"].append("email" if state.get("email_ok") else "phone")
+              if plan["missing"]:
+                  if state.get("confirming") and plan["missing"] == ["company"]:
+                      return choose("waiting")
+                  return choose("collect")
+              return choose("submit", "lead")
+
+
+          def main(facts: str, hit: str, memory: str) -> dict:
+              channel = 'h5'
+              state = json.loads(memory or "{}")
+              p = decide(state, json.loads(facts), json.loads(hit), channel)
+              state["channel"] = channel
+              return {"path": p["path"], "plan":json.dumps(p, ensure_ascii=False)}
+        variables:
+        - variable: facts
+          value_selector:
+          - '110'
+          - facts
+          value_type: string
+        - variable: hit
+          value_selector:
+          - '120'
+          - hit
+          value_type: string
+        - variable: memory
+          value_selector:
+          - conversation
+          - session_state
+          value_type: string
+        outputs:
+          path:
+            type: string
+            children: null
+          plan:
+            type: string
+            children: null
+      width: 244
+      height: 116
+      position:
+        x: 1100
+        y: 300
+      positionAbsolute:
+        x: 1100
+        y: 300
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+    - id: '140'
+      type: custom
+      data:
+        title: 分流｜是否需要执行动作
+        type: if-else
+        desc: 未满足执行条件时只回复。
+        selected: false
+        cases:
+        - case_id: 'true'
+          id: 'true'
+          logical_operator: and
+          conditions:
+          - id: 98da764c-0d58-5243-8f3b-688c312e0939
+            comparison_operator: is
+            value: lead
+            varType: string
+            variable_selector:
+            - '130'
+            - path
+      width: 244
+      height: 186
+      position:
+        x: 1450
+        y: 300
+      positionAbsolute:
+        x: 1450
+        y: 300
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+    - id: '150'
+      type: custom
+      data:
+        title: 线索｜模拟双端登记
+        type: code
+        desc: 只在会话内模拟并输出事件，无外部连接。
+        selected: false
+        code_language: python3
+        code: |
+          import json
+          """In-memory event journal: deliberately no HTTP client or real recipients."""
+
+          LABELS = {"qty": "数量", "use": "用途", "industry": "行业"}
+
+
+          def summary(state):
+              need = state.get("need", {})
+              parts = [state.get("item", "客户请求人工协助")]
+              for key, label in LABELS.items():
+                  if key in need:
+                      suffix = state.get("unit", "") if key == "qty" and need[key].isdigit() else ""
+                      parts.append(label + " " + need[key] + suffix)
+              return " · ".join(parts)
+
+
+          def payload(state):
+              p = state["profile"]
+              emails = p.get("emails", [])
+              return {
+                  "product": state["product"],
+                  "desk": state["desk"],
+                  "company": p["company"],
+                  "name": p["name"],
+                  "phone": p.get("phone", ""),
+                  "email": emails[0] if emails else "",
+                  "need": dict(state["need"]),
+              }
+
+
+          def deliver(plan, failure=""):
+              state = plan["state"]
+              events = []
+              if plan["path"] == "handoff":
+                  if plan["channel"] != "enterprise" or state.get("group"):
+                      return [], "existing_group"
+                  ok = failure != "group"
+                  events.append(
+                      {
+                          "target": "group",
+                          "kind": "handoff",
+                          "status": "ok" if ok else "failed",
+                          "summary": summary(state),
+                          "priority": "urgent" if plan["urgent"] else "normal",
+                      }
+                  )
+                  if ok:
+                      state["group"] = True
+                  return events, "connected" if ok else "group_failed"
+              if plan["path"] != "lead":
+                  return [], plan["action"]
+              if plan["action"] != "retry":
+                  record = payload(state)
+                  old = state.get("last")
+                  if old == record:
+                      return [], "unchanged"
+                  if old is None or old["product"] != record["product"]:
+                      kind, note = "create", summary(state)
+                  else:
+                      kind = "update"
+                      diff = [
+                          LABELS[k] + "改为 " + v
+                          for k, v in record["need"].items()
+                          if old["need"].get(k) != v
+                      ]
+                      if any(old[k] != record[k] for k in ("phone", "email", "name", "company")):
+                          diff.append("联系信息已更新")
+                      note = " · ".join(diff) or "需求调整"
+                  state["revision"] = state.get("revision", 0) + 1
+                  state["pending"] = {
+                      "record": record,
+                      "kind": kind,
+                      "note": note,
+                      "targets": ["crm", "wecom"],
+                  }
+              job = state["pending"]
+              for target in list(job["targets"]):
+                  event = {
+                      "target": target,
+                      "kind": job["kind"],
+                      "key": str(state["revision"]) + "/" + target,
+                      "status": "failed" if failure == target else "ok",
+                  }
+                  if target == "crm":
+                      event["payload"] = job["record"]
+                  else:
+                      event.update(
+                          summary=job["note"],
+                          history=state.get("history", [])[:3],
+                          desk=job["record"]["desk"],
+                      )
+                  events.append(event)
+                  if event["status"] == "ok":
+                      job["targets"].remove(target)
+              if job["targets"]:
+                  return events, "partial"
+              state["last"] = job["record"]
+              state["history"] = [job["note"]] + state.get("history", [])[:2]
+              del state["pending"]
+              return events, "created" if job["kind"] == "create" else "updated"
+
+
+          def main(plan: str) -> dict:
+              p = json.loads(plan)
+              events, result = deliver(p)
+              return {"out":json.dumps([p,result], ensure_ascii=False),
+                      "events":json.dumps(events,ensure_ascii=False)}
+        variables:
+        - variable: plan
+          value_selector:
+          - '130'
+          - plan
+          value_type: string
+        outputs:
+          out:
+            type: string
+            children: null
+          events:
+            type: string
+            children: null
+      width: 244
+      height: 116
+      position:
+        x: 1800
+        y: 70
+      positionAbsolute:
+        x: 1800
+        y: 70
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+    - id: '152'
+      type: custom
+      data:
+        title: 对话｜保留当前动作
+        type: code
+        desc: 知识问答和补充信息无需执行外部动作。
+        selected: false
+        code_language: python3
+        code: |
+          import json
+          def main(plan: str) -> dict:
+              p = json.loads(plan)
+              return {"out":json.dumps([p,p["action"]],ensure_ascii=False)}
+        variables:
+        - variable: plan
+          value_selector:
+          - '130'
+          - plan
+          value_type: string
+        outputs:
+          out:
+            type: string
+            children: null
+      width: 244
+      height: 116
+      position:
+        x: 1800
+        y: 530
+      positionAbsolute:
+        x: 1800
+        y: 530
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+    - id: '160'
+      type: custom
+      data:
+        title: 汇合｜选择当前回执
+        type: variable-aggregator
+        desc: 仅有一条分支执行。
+        selected: false
+        output_type: string
+        variables:
+        - - '150'
+          - out
+        - - '152'
+          - out
+        advanced_settings:
+          group_enabled: false
+          groups: []
+      width: 244
+      height: 116
+      position:
+        x: 2150
+        y: 300
+      positionAbsolute:
+        x: 2150
+        y: 300
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+    - id: '170'
+      type: custom
+      data:
+        title: 回复｜依据结果组织答复
+        type: code
+        desc: 生成文本与同一轮状态，避免重复追问。
+        selected: false
+        code_language: python3
+        code: |
+          import json
+          """Render one selected action. Never select a second action here."""
+
+
+          def render(plan, result):
+              state = plan["state"]
+              p = state.get("profile", {})
+              need = state.get("need", {})
+              item = state.get("item", "这个产品")
+              name = p.get("name", "")
+              title = (
+                  (name + "，" if name.startswith("小") or name.isascii() else name[0] + "老师，")
+                  if name
+                  else ""
+              )
+              pieces = []
+              if plan["answer"]:
+                  pieces.append(plan["answer"])
+              if plan["quote"]:
+                  pieces.append(
+                      "我暂时无法确认具体价格，可以先帮您梳理需求，再由负责这项业务的同事核价。"
+                      if plan["channel"] != "lite"
+                      else "演示资料不含报价，请向业务负责人核实。"
+                  )
+              if plan["wechat"]:
+                  pieces.append("这里无法直接添加微信。")
+              if result == "collect":
+                  labels = {
+                      "company": "公司全称",
+                      "name": "您的称呼",
+                      "phone": "联系电话（手机号或座机，海外企业请同时提供常用邮箱）",
+                      "email": "常用邮箱",
+                  }
+                  missing = plan["missing"]
+                  if len(missing) == 1:
+                      pieces.append("还请补充一下" + labels[missing[0]] + "。")
+                  else:
+                      pieces.append(
+                          "方便留下以下信息吗？\n"
+                          + "\n".join(f"{i}. {labels[k]}" for i, k in enumerate(missing, 1))
+                      )
+              elif result == "ask_use":
+                  pieces.append(
+                      {
+                          "partner": "您更希望联合开发方案，还是做区域分销？",
+                          "review": "这项业务还需要内部核实。您希望解决什么问题？",
+                          "cloud": "您准备迁移哪些应用或数据？",
+                          "platform": "您希望在哪个场景使用知识检索？",
+                      }.get(state.get("route"), "您主要做模型训练、推理，还是其他任务？")
+                  )
+              elif result == "ask_qty":
+                  prefix = "已记下您的行业信息。" if need.get("industry") else ""
+                  pieces.append(prefix + item + "预计需要多少" + state["unit"] + "？")
+              elif result == "knowledge":
+                  pass
+              else:
+                  messages = {
+                      "privacy": "联系方式只用于演示业务跟进流程。您可以不留资料，继续咨询产品。请勿填写真实信息。",
+                      "greet": "您好，想了解产品、选型还是采购流程？",
+                      "which": "您想了解哪款产品或哪类业务？",
+                      "empty": "请输入一个问题。",
+                      "scope": "这里专门解答青屿系列的问题，其他业务暂时超出服务范围。",
+                      "read_only": "这里提供演示产品问答，不收集联系方式，也不办理转接。",
+                      "compare": "青屿 X4 适合边缘推理，X8 更适合集中训练。您可以分别告诉我每款的需求。",
+                      "clarify": "您提到了多款产品。为了分开记录，请按产品分别提供需求。",
+                      "contact": "请通过网页的人工咨询入口联系值班同事（演示邮箱 help@example.invalid）。",
+                      "support": "请描述故障现象和设备型号，方便定位问题。这里不会自动发起转接。",
+                      "ack": "好的，需要补充时随时告诉我。",
+                      "reset": "已清空本次会话，可以开始新的咨询。",
+                      "decline": "好的，已暂停跟进并清空当前联系表单。您仍可继续咨询。",
+                      "paused": "跟进已暂停。如需重新登记，请说“恢复跟进”。",
+                      "restricted": "该型号不在可供范围内，也无法协助从其他渠道获取。",
+                      "confirm_company": title + "请确认“" + p.get("candidate", "") + "”是公司全称吗？",
+                      "waiting": "已记下其余资料，等您确认公司名称后再继续。",
+                      "created": title + "信息收到了。已在演示系统登记需求。",
+                      "updated": title + "已在演示系统更新需求。",
+                      "unchanged": "之前已登记这项需求，无需重复提交。",
+                      "connected": "已模拟建立服务群，交接摘要已附上。",
+                      "existing_group": "已建立演示服务群，可以在原群继续沟通。",
+                      "group_failed": "这次未能建立演示服务群，您可以稍后再请求人工协助。",
+                      "partial": "还有一项未送达。输入“重试”可只补发失败项。",
+                      "pending": "还有一项未送达，您可以输入“重试”。",
+                      "pending_change": "这次变更还未保存。请先输入“重试”补发失败项，再发送新的需求。",
+                      "no_pending": "没有需要补发的记录。",
+                  }
+                  pieces.append(messages[result])
+              return "\n".join(pieces) or "请告诉我您关心的具体功能。"
+
+
+          def main(data: str) -> dict:
+              p, result = json.loads(data)
+              return {"text":render(p,result), "memory":json.dumps(p["state"],ensure_ascii=False),
+                      "result":result, "evidence":p["evidence"]}
+        variables:
+        - variable: data
+          value_selector:
+          - '160'
+          - output
+          value_type: string
+        outputs:
+          memory:
+            type: string
+            children: null
+          text:
+            type: string
+            children: null
+          result:
+            type: string
+            children: null
+          evidence:
+            type: string
+            children: null
+      width: 244
+      height: 116
+      position:
+        x: 2500
+        y: 300
+      positionAbsolute:
+        x: 2500
+        y: 300
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+    - id: '180'
+      type: custom
+      data:
+        title: 记忆｜保存本轮状态
+        type: assigner
+        desc: 覆盖当前会话记录。输入重置可以清空。
+        selected: false
+        version: '2'
+        items:
+        - input_type: variable
+          operation: over-write
+          value:
+          - '170'
+          - memory
+          variable_selector:
+          - conversation
+          - session_state
+      width: 244
+      height: 116
+      position:
+        x: 2850
+        y: 300
+      positionAbsolute:
+        x: 2850
+        y: 300
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+    - id: '190'
+      type: custom
+      data:
+        title: 出口｜发送答复
+        type: answer
+        desc: 只显示对客文本。
+        selected: false
+        answer: '{{#170.text#}}'
+        variables: []
+      width: 244
+      height: 116
+      position:
+        x: 3200
+        y: 300
+      positionAbsolute:
+        x: 3200
+        y: 300
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+    edges:
+    - id: 100-source-110-target
+      type: custom
+      source: '100'
+      target: '110'
+      sourceHandle: source
+      targetHandle: target
+      zIndex: 0
+      data:
+        sourceType: start
+        targetType: code
+        isInIteration: false
+        isInLoop: false
+    - id: 110-source-120-target
+      type: custom
+      source: '110'
+      target: '120'
+      sourceHandle: source
+      targetHandle: target
+      zIndex: 0
+      data:
+        sourceType: code
+        targetType: code
+        isInIteration: false
+        isInLoop: false
+    - id: 120-source-130-target
+      type: custom
+      source: '120'
+      target: '130'
+      sourceHandle: source
+      targetHandle: target
+      zIndex: 0
+      data:
+        sourceType: code
+        targetType: code
+        isInIteration: false
+        isInLoop: false
+    - id: 130-source-140-target
+      type: custom
+      source: '130'
+      target: '140'
+      sourceHandle: source
+      targetHandle: target
+      zIndex: 0
+      data:
+        sourceType: code
+        targetType: if-else
+        isInIteration: false
+        isInLoop: false
+    - id: 140-true-150-target
+      type: custom
+      source: '140'
+      target: '150'
+      sourceHandle: 'true'
+      targetHandle: target
+      zIndex: 0
+      data:
+        sourceType: if-else
+        targetType: code
+        isInIteration: false
+        isInLoop: false
+    - id: 140-false-152-target
+      type: custom
+      source: '140'
+      target: '152'
+      sourceHandle: 'false'
+      targetHandle: target
+      zIndex: 0
+      data:
+        sourceType: if-else
+        targetType: code
+        isInIteration: false
+        isInLoop: false
+    - id: 150-source-160-target
+      type: custom
+      source: '150'
+      target: '160'
+      sourceHandle: source
+      targetHandle: target
+      zIndex: 0
+      data:
+        sourceType: code
+        targetType: variable-aggregator
+        isInIteration: false
+        isInLoop: false
+    - id: 152-source-160-target
+      type: custom
+      source: '152'
+      target: '160'
+      sourceHandle: source
+      targetHandle: target
+      zIndex: 0
+      data:
+        sourceType: code
+        targetType: variable-aggregator
+        isInIteration: false
+        isInLoop: false
+    - id: 160-source-170-target
+      type: custom
+      source: '160'
+      target: '170'
+      sourceHandle: source
+      targetHandle: target
+      zIndex: 0
+      data:
+        sourceType: variable-aggregator
+        targetType: code
+        isInIteration: false
+        isInLoop: false
+    - id: 170-source-180-target
+      type: custom
+      source: '170'
+      target: '180'
+      sourceHandle: source
+      targetHandle: target
+      zIndex: 0
+      data:
+        sourceType: code
+        targetType: assigner
+        isInIteration: false
+        isInLoop: false
+    - id: 180-source-190-target
+      type: custom
+      source: '180'
+      target: '190'
+      sourceHandle: source
+      targetHandle: target
+      zIndex: 0
+      data:
+        sourceType: assigner
+        targetType: answer
+        isInIteration: false
+        isInLoop: false
+    viewport:
+      x: 20
+      y: 60
+      zoom: 0.55
