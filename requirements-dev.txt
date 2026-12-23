@@ -1,0 +1,2 @@
+# Optional, only for regenerating and checking the DSL
+PyYAML>=6.0.2,<7
