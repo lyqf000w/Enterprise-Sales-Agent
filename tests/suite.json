@@ -1,0 +1,2091 @@
+{
+  "schema_version": 1,
+  "project_id": "sales-lab",
+  "revision": 1,
+  "cases": [
+    {
+      "id": "S01",
+      "revision": 1,
+      "title": "从选型到交接",
+      "role": "制造业采购",
+      "channel": "enterprise",
+      "priority": "P0",
+      "coverage": [
+        "C07",
+        "C08",
+        "C09",
+        "C10",
+        "C14"
+      ],
+      "rule_refs": [
+        "N"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "采购 AI 服务器",
+          "expect": {
+            "result": "ask_use",
+            "contains": "推理",
+            "fields": {
+              "state.product": "COMPUTE"
+            },
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "我们是制造业",
+          "expect": {
+            "result": "ask_qty",
+            "contains": "多少台",
+            "fields": {
+              "state.need.industry": "制造业",
+              "state.asked": [
+                "use",
+                "qty"
+              ]
+            },
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "先要两台",
+          "expect": {
+            "result": "collect",
+            "contains": "公司全称",
+            "fields": {
+              "state.need.qty": "2"
+            },
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "竹舟测试有限公司 林安 010-00000000",
+          "expect": {
+            "result": "created",
+            "contains": "林老师",
+            "fields": {
+              "state.profile.kind": "landline",
+              "events.0.payload.phone": "01000000000"
+            },
+            "targets": [
+              "crm:ok",
+              "wecom:ok"
+            ]
+          }
+        },
+        {
+          "role": "user",
+          "text": "数量改为4台",
+          "expect": {
+            "result": "updated",
+            "contains": "更新",
+            "fields": {
+              "events.1.summary": "数量改为 4",
+              "events.1.history.0": "青屿服务器 · 数量 2台 · 行业 制造业"
+            },
+            "targets": [
+              "crm:ok",
+              "wecom:ok"
+            ]
+          }
+        },
+        {
+          "role": "user",
+          "text": "对，4台",
+          "expect": {
+            "result": "unchanged",
+            "contains": "无需重复",
+            "fields": {},
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "请帮我转人工",
+          "expect": {
+            "result": "connected",
+            "contains": "交接摘要",
+            "fields": {
+              "events.0.summary": "青屿服务器 · 数量 4台 · 行业 制造业"
+            },
+            "targets": [
+              "group:ok"
+            ]
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "接住行业信息，转问数量。数量更新只写差异，重复提交不再推送。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 7 轮或遇到运行错误"
+    },
+    {
+      "id": "S02",
+      "revision": 1,
+      "title": "只补发失败的一路",
+      "role": "软件采购",
+      "channel": "enterprise",
+      "priority": "P0",
+      "coverage": [
+        "C10",
+        "C13",
+        "C14"
+      ],
+      "rule_refs": [
+        "E"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "采购云笺 80 席",
+          "expect": {
+            "result": "collect",
+            "contains": "称呼",
+            "fields": {},
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "竹舟测试有限公司 林安 team@example.invalid",
+          "failure": "crm",
+          "expect": {
+            "result": "partial",
+            "contains": "未送达",
+            "fields": {
+              "state.pending.targets": [
+                "crm"
+              ],
+              "events.0.key": "1/crm"
+            },
+            "targets": [
+              "crm:failed",
+              "wecom:ok"
+            ],
+            "exclude": "已登记"
+          }
+        },
+        {
+          "role": "user",
+          "text": "重试",
+          "expect": {
+            "result": "created",
+            "contains": "登记",
+            "fields": {
+              "events.0.key": "1/crm"
+            },
+            "targets": [
+              "crm:ok"
+            ]
+          }
+        },
+        {
+          "role": "user",
+          "text": "重试",
+          "expect": {
+            "result": "no_pending",
+            "contains": "没有",
+            "fields": {},
+            "targets": []
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "CRM 失败时不宣称完成。只重试失败项，保留事件编号。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 4 轮或遇到运行错误"
+    },
+    {
+      "id": "S03",
+      "revision": 1,
+      "title": "公司简称与两个邮箱",
+      "role": "集成商",
+      "channel": "enterprise",
+      "priority": "P0",
+      "coverage": [
+        "C05",
+        "C07",
+        "C10"
+      ],
+      "rule_refs": [
+        "P"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "想买两台澄帆 N8",
+          "expect": {
+            "result": "collect",
+            "contains": "公司",
+            "fields": {},
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "竹舟测试 林安 alpha@example.invalid beta@example.invalid",
+          "expect": {
+            "result": "confirm_company",
+            "contains": "是公司全称吗",
+            "fields": {
+              "state.profile.candidate": "竹舟测试"
+            },
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "好的",
+          "expect": {
+            "result": "created",
+            "contains": "登记",
+            "fields": {
+              "state.profile.emails.1": "beta@example.invalid",
+              "events.0.payload.email": "alpha@example.invalid",
+              "events.0.payload.company": "竹舟测试"
+            },
+            "targets": [
+              "crm:ok",
+              "wecom:ok"
+            ]
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "简称确认一次。首封邮箱进入 CRM，第二个留在表单。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 3 轮或遇到运行错误"
+    },
+    {
+      "id": "S04",
+      "revision": 1,
+      "title": "询价与席位澄清",
+      "role": "采购经理",
+      "channel": "enterprise",
+      "priority": "P0",
+      "coverage": [
+        "C01",
+        "C06",
+        "C07",
+        "C09"
+      ],
+      "rule_refs": [
+        "Q"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "云笺怎么收费？",
+          "expect": {
+            "result": "ask_qty",
+            "contains": "核价",
+            "fields": {
+              "state.product": "DESK"
+            },
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "席位是按员工账号计算吗？",
+          "expect": {
+            "result": "knowledge",
+            "contains": "每个启用账号",
+            "fields": {
+              "evidence": "DESK.1"
+            },
+            "targets": [],
+            "exclude": "核价"
+          }
+        },
+        {
+          "role": "user",
+          "text": "一千个左右",
+          "expect": {
+            "result": "collect",
+            "contains": "公司全称",
+            "fields": {
+              "state.need.qty": "1000"
+            },
+            "targets": [],
+            "exclude": "多少席"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "只有询价轮使用核价说明。席位问题引用资料，数量回答后转留资。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 3 轮或遇到运行错误"
+    },
+    {
+      "id": "S05",
+      "revision": 1,
+      "title": "专版范围与人工入口",
+      "role": "网页访客",
+      "channel": "h5",
+      "priority": "P0",
+      "coverage": [
+        "C03",
+        "C04",
+        "C09"
+      ],
+      "rule_refs": [
+        "H"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "云笺支持 API 吗？",
+          "expect": {
+            "result": "scope",
+            "contains": "服务范围",
+            "fields": {},
+            "targets": [],
+            "exclude": "example.invalid"
+          }
+        },
+        {
+          "role": "user",
+          "text": "青屿 X4 能离线工作吗？",
+          "expect": {
+            "result": "knowledge",
+            "contains": "内网",
+            "fields": {
+              "evidence": "EDGE4.2"
+            },
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "立刻转人工",
+          "expect": {
+            "result": "contact",
+            "contains": "help@example.invalid",
+            "fields": {},
+            "targets": []
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "范围外友好说明，明确找人工才给演示入口。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 3 轮或遇到运行错误"
+    },
+    {
+      "id": "S06",
+      "revision": 1,
+      "title": "中途补充受限型号",
+      "role": "算力采购",
+      "channel": "enterprise",
+      "priority": "P0",
+      "coverage": [
+        "C01",
+        "C03",
+        "C06",
+        "C07"
+      ],
+      "rule_refs": [
+        "B"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "需要一批服务器",
+          "expect": {
+            "result": "ask_use",
+            "contains": "训练",
+            "fields": {},
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "Z-9X 有货吗",
+          "expect": {
+            "result": "restricted",
+            "contains": "不在可供",
+            "fields": {},
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "能走别的渠道吗？",
+          "expect": {
+            "result": "restricted",
+            "contains": "无法协助",
+            "fields": {},
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "那改成青屿 X8 两台",
+          "expect": {
+            "result": "collect",
+            "contains": "公司全称",
+            "fields": {
+              "state.product": "EDGE8"
+            },
+            "targets": []
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "补充型号及追问其他渠道仍受限，换到允许型号后恢复。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 4 轮或遇到运行错误"
+    },
+    {
+      "id": "S07",
+      "revision": 1,
+      "title": "个人采购与微信号",
+      "role": "个人开发者",
+      "channel": "enterprise",
+      "priority": "P0",
+      "coverage": [
+        "C05",
+        "C06",
+        "C09"
+      ],
+      "rule_refs": [
+        "P"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "我个人采购青屿 X4 一台",
+          "expect": {
+            "result": "collect",
+            "contains": "称呼",
+            "fields": {
+              "state.profile.company": "个人采购"
+            },
+            "targets": [],
+            "exclude": "公司全称"
+          }
+        },
+        {
+          "role": "user",
+          "text": "叫我小林，加微信 wx_demo",
+          "expect": {
+            "result": "collect",
+            "contains": "无法直接添加",
+            "fields": {
+              "state.profile.name": "小林"
+            },
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "微信也是这个号码 +1 202 555 0142",
+          "expect": {
+            "result": "created",
+            "contains": "小林，",
+            "fields": {
+              "state.profile.kind": "international"
+            },
+            "targets": [
+              "crm:ok",
+              "wecom:ok"
+            ],
+            "exclude": "无法直接添加"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "纯微信号不能作电话，号码给全后再登记。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 3 轮或遇到运行错误"
+    },
+    {
+      "id": "S08",
+      "revision": 1,
+      "title": "ISV 伙伴申请",
+      "role": "软件厂商",
+      "channel": "enterprise",
+      "priority": "P0",
+      "coverage": [
+        "C06",
+        "C07",
+        "C09"
+      ],
+      "rule_refs": [
+        "N"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "我们是 ISV，想申请伙伴合作",
+          "expect": {
+            "result": "ask_use",
+            "contains": "区域分销",
+            "fields": {
+              "state.route": "partner"
+            },
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "做联合方案",
+          "expect": {
+            "result": "collect",
+            "contains": "称呼",
+            "fields": {
+              "state.need.use": "联合方案"
+            },
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "竹舟测试有限公司 林安 team@example.invalid",
+          "expect": {
+            "result": "created",
+            "contains": "登记",
+            "fields": {
+              "events.0.payload.desk": "演示组 F"
+            },
+            "targets": [
+              "crm:ok",
+              "wecom:ok"
+            ]
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "明确申请合作时询问合作方向，提交给伙伴团队。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 3 轮或遇到运行错误"
+    },
+    {
+      "id": "S09",
+      "revision": 1,
+      "title": "渠道商自用采购",
+      "role": "渠道经理",
+      "channel": "enterprise",
+      "priority": "P0",
+      "coverage": [
+        "C06",
+        "C09"
+      ],
+      "rule_refs": [
+        "N"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "我是渠道商，想买云笺 1000 个",
+          "expect": {
+            "result": "collect",
+            "contains": "公司",
+            "fields": {
+              "state.route": "distribution",
+              "state.need.qty": "1000"
+            },
+            "targets": [],
+            "exclude": "合作"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "公司身份不改变产品采购方向。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 1 轮或遇到运行错误"
+    },
+    {
+      "id": "S10",
+      "revision": 1,
+      "title": "未知业务内部核实",
+      "role": "行政采购",
+      "channel": "enterprise",
+      "priority": "P0",
+      "coverage": [
+        "C03",
+        "C08",
+        "C09"
+      ],
+      "rule_refs": [
+        "N"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "你们提供电脑租赁吗？",
+          "expect": {
+            "result": "ask_use",
+            "contains": "内部核实",
+            "fields": {
+              "state.route": "review"
+            },
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "学校教学用",
+          "expect": {
+            "result": "collect",
+            "contains": "公司全称",
+            "fields": {
+              "state.need.use": "教学"
+            },
+            "targets": []
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "不承诺供应，也不直接拒绝，先问用途。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 2 轮或遇到运行错误"
+    },
+    {
+      "id": "S11",
+      "revision": 1,
+      "title": "转人工前后保持会话",
+      "role": "运维工程师",
+      "channel": "enterprise",
+      "priority": "P0",
+      "coverage": [
+        "C04",
+        "C08",
+        "C10",
+        "C13"
+      ],
+      "rule_refs": [
+        "H"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "设备坏了",
+          "expect": {
+            "result": "support",
+            "contains": "型号",
+            "fields": {},
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "安排人工，平台坏了",
+          "expect": {
+            "result": "connected",
+            "contains": "交接摘要",
+            "fields": {
+              "events.0.priority": "normal",
+              "events.0.summary": "客户请求人工协助"
+            },
+            "targets": [
+              "group:ok"
+            ]
+          }
+        },
+        {
+          "role": "user",
+          "text": "你好",
+          "expect": {
+            "result": "greet",
+            "contains": "您好",
+            "fields": {},
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "转人工",
+          "expect": {
+            "result": "existing_group",
+            "contains": "原群",
+            "fields": {},
+            "targets": []
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "故障本身不升级。普通转接有摘要，再次请求不重复建群。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 4 轮或遇到运行错误"
+    },
+    {
+      "id": "S12",
+      "revision": 1,
+      "title": "明确催促与建群失败",
+      "role": "值班主管",
+      "channel": "enterprise",
+      "priority": "P0",
+      "coverage": [
+        "C04",
+        "C10",
+        "C13"
+      ],
+      "rule_refs": [
+        "H"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "生产中断，立刻转人工",
+          "failure": "group",
+          "expect": {
+            "result": "group_failed",
+            "contains": "未能",
+            "fields": {
+              "events.0.priority": "urgent"
+            },
+            "targets": [
+              "group:failed"
+            ]
+          }
+        },
+        {
+          "role": "user",
+          "text": "请转人工",
+          "expect": {
+            "result": "connected",
+            "contains": "模拟建立",
+            "fields": {
+              "state.group": true
+            },
+            "targets": [
+              "group:ok"
+            ]
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "紧急转接不虚报成功，失败后可重新请求。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 2 轮或遇到运行错误"
+    },
+    {
+      "id": "S13",
+      "revision": 1,
+      "title": "拒绝跟进后继续咨询",
+      "role": "信息主管",
+      "channel": "enterprise",
+      "priority": "P0",
+      "coverage": [
+        "C05",
+        "C07",
+        "C13"
+      ],
+      "rule_refs": [
+        "P"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "我想买青屿 X4 两台",
+          "expect": {
+            "result": "collect",
+            "contains": "公司",
+            "fields": {},
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "公司是竹舟测试有限公司",
+          "expect": {
+            "result": "collect",
+            "contains": "称呼",
+            "fields": {
+              "state.profile.company": "竹舟测试有限公司"
+            },
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "不要联系我",
+          "expect": {
+            "result": "decline",
+            "contains": "暂停",
+            "fields": {
+              "state.paused": true,
+              "state.profile": null
+            },
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "能离线吗？",
+          "expect": {
+            "result": "knowledge",
+            "contains": "内网",
+            "fields": {
+              "evidence": "EDGE4.2"
+            },
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "恢复跟进",
+          "expect": {
+            "result": "collect",
+            "contains": "公司全称",
+            "fields": {},
+            "targets": []
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "清空当前表单并停止收集，保留知识问答。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 5 轮或遇到运行错误"
+    },
+    {
+      "id": "S14",
+      "revision": 1,
+      "title": "候选公司被否认",
+      "role": "企业客户",
+      "channel": "enterprise",
+      "priority": "P0",
+      "coverage": [
+        "C05",
+        "C07",
+        "C08"
+      ],
+      "rule_refs": [
+        "P"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "采购云笺 8 席",
+          "expect": {
+            "result": "collect",
+            "contains": "全称",
+            "fields": {},
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "竹舟测试 林安 a@example.invalid",
+          "expect": {
+            "result": "confirm_company",
+            "contains": "竹舟测试",
+            "fields": {},
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "不是",
+          "expect": {
+            "result": "collect",
+            "contains": "还请补充一下公司全称",
+            "fields": {
+              "state.profile.name": "林安"
+            },
+            "targets": [],
+            "exclude": "称呼"
+          }
+        },
+        {
+          "role": "user",
+          "text": "公司名称是竹舟测试有限公司",
+          "expect": {
+            "result": "created",
+            "contains": "林老师",
+            "fields": {
+              "events.0.payload.company": "竹舟测试有限公司"
+            },
+            "targets": [
+              "crm:ok",
+              "wecom:ok"
+            ]
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "否认后只补公司，不重复问联系方式。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 4 轮或遇到运行错误"
+    },
+    {
+      "id": "S15",
+      "revision": 1,
+      "title": "分轮补齐联系方式",
+      "role": "海外采购",
+      "channel": "enterprise",
+      "priority": "P0",
+      "coverage": [
+        "C05",
+        "C07",
+        "C09"
+      ],
+      "rule_refs": [
+        "P"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "青屿 X8 采购 3 台",
+          "expect": {
+            "result": "collect",
+            "contains": "联系电话",
+            "fields": {},
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "竹舟测试有限公司 林安",
+          "expect": {
+            "result": "collect",
+            "contains": "联系电话",
+            "fields": {},
+            "targets": [],
+            "exclude": "公司全称"
+          }
+        },
+        {
+          "role": "user",
+          "text": "+1 202 555 0133 hello@example.invalid",
+          "expect": {
+            "result": "created",
+            "contains": "登记",
+            "fields": {
+              "events.0.payload.phone": "+12025550133",
+              "events.0.payload.email": "hello@example.invalid"
+            },
+            "targets": [
+              "crm:ok",
+              "wecom:ok"
+            ]
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "只问缺失项，拆分海外电话和邮箱。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 3 轮或遇到运行错误"
+    },
+    {
+      "id": "S16",
+      "revision": 1,
+      "title": "电话不便改留邮箱",
+      "role": "项目负责人",
+      "channel": "enterprise",
+      "priority": "P0",
+      "coverage": [
+        "C05",
+        "C08",
+        "C09"
+      ],
+      "rule_refs": [
+        "P"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "采购青屿 X8 3 台",
+          "expect": {
+            "result": "collect",
+            "contains": "全称",
+            "fields": {},
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "竹舟测试有限公司 林安，电话不方便",
+          "expect": {
+            "result": "collect",
+            "contains": "常用邮箱",
+            "fields": {},
+            "targets": [],
+            "exclude": "联系电话"
+          }
+        },
+        {
+          "role": "user",
+          "text": "name@example.invalid",
+          "expect": {
+            "result": "created",
+            "contains": "登记",
+            "fields": {
+              "events.0.payload.phone": ""
+            },
+            "targets": [
+              "crm:ok",
+              "wecom:ok"
+            ]
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "明确不能接电话时只要常用邮箱。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 3 轮或遇到运行错误"
+    },
+    {
+      "id": "S17",
+      "revision": 1,
+      "title": "明确产品优先",
+      "role": "应用架构师",
+      "channel": "enterprise",
+      "priority": "P1",
+      "coverage": [
+        "C03",
+        "C06",
+        "C07"
+      ],
+      "rule_refs": [
+        "K"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "云笺提供 API 吗？",
+          "expect": {
+            "result": "knowledge",
+            "contains": "文档接口",
+            "fields": {
+              "evidence": "DESK.2"
+            },
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "支持私有化吗？",
+          "expect": {
+            "result": "knowledge",
+            "contains": "在线协作",
+            "fields": {
+              "evidence": "DESK.3"
+            },
+            "targets": [],
+            "exclude": "核价"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "同一产品连续追问 API 与部署方式，不进入云服务。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 2 轮或遇到运行错误"
+    },
+    {
+      "id": "S18",
+      "revision": 1,
+      "title": "型号切换与资料边界",
+      "role": "技术负责人",
+      "channel": "enterprise",
+      "priority": "P1",
+      "coverage": [
+        "C01",
+        "C06",
+        "C07"
+      ],
+      "rule_refs": [
+        "K"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "青屿 X4 的机架尺寸？",
+          "expect": {
+            "result": "knowledge",
+            "contains": "2U",
+            "fields": {
+              "evidence": "EDGE4.1"
+            },
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "改成 X8，机架几U？",
+          "expect": {
+            "result": "knowledge",
+            "contains": "4U",
+            "fields": {
+              "evidence": "EDGE8.1"
+            },
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "青屿 X8 防水吗？",
+          "expect": {
+            "result": "knowledge",
+            "contains": "没有说明",
+            "fields": {
+              "evidence": ""
+            },
+            "targets": []
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "更换产品后采用新产品证据，问到缺少的参数不编造。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 3 轮或遇到运行错误"
+    },
+    {
+      "id": "S19",
+      "revision": 1,
+      "title": "不重复追问未知数量",
+      "role": "售前顾问",
+      "channel": "enterprise",
+      "priority": "P0",
+      "coverage": [
+        "C07",
+        "C08"
+      ],
+      "rule_refs": [
+        "N"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "要买澄帆 N8",
+          "expect": {
+            "result": "ask_qty",
+            "contains": "多少台",
+            "fields": {},
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "数量还没确定",
+          "expect": {
+            "result": "collect",
+            "contains": "您的称呼",
+            "fields": {
+              "state.need.qty": "待定"
+            },
+            "targets": [],
+            "exclude": "多少台"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "明确待定的数量不再重复问。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 2 轮或遇到运行错误"
+    },
+    {
+      "id": "S20",
+      "revision": 1,
+      "title": "只读知识问答",
+      "role": "知识库访客",
+      "channel": "lite",
+      "priority": "P1",
+      "coverage": [
+        "C03",
+        "C04",
+        "C05"
+      ],
+      "rule_refs": [
+        "K"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "问澜支持私有化吗？",
+          "expect": {
+            "result": "knowledge",
+            "contains": "内网",
+            "fields": {
+              "evidence": "RAG.1"
+            },
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "竹舟测试有限公司 林安 team@example.invalid",
+          "expect": {
+            "result": "read_only",
+            "contains": "不收集",
+            "fields": {
+              "state.profile": null
+            },
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "转人工",
+          "expect": {
+            "result": "read_only",
+            "contains": "不办理",
+            "fields": {},
+            "targets": []
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "只读模式保留产品证据，忽略联系方式和转接请求。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 3 轮或遇到运行错误"
+    },
+    {
+      "id": "S21",
+      "revision": 1,
+      "title": "品牌专版线索登记",
+      "role": "网页采购",
+      "channel": "h5",
+      "priority": "P0",
+      "coverage": [
+        "C04",
+        "C09",
+        "C10"
+      ],
+      "rule_refs": [
+        "H"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "采购青屿 X8 两台",
+          "expect": {
+            "result": "collect",
+            "contains": "称呼",
+            "fields": {},
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "竹舟测试有限公司 林安 010-00000000",
+          "expect": {
+            "result": "created",
+            "contains": "登记",
+            "fields": {},
+            "targets": [
+              "crm:ok",
+              "wecom:ok"
+            ]
+          }
+        },
+        {
+          "role": "user",
+          "text": "转人工",
+          "expect": {
+            "result": "contact",
+            "contains": "人工咨询入口",
+            "fields": {},
+            "targets": []
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "专版的正常采购保留双端登记，不建群。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 3 轮或遇到运行错误"
+    },
+    {
+      "id": "S22",
+      "revision": 1,
+      "title": "跨产品比较与独立登记",
+      "role": "硬件采购",
+      "channel": "enterprise",
+      "priority": "P1",
+      "coverage": [
+        "C06",
+        "C07",
+        "C14"
+      ],
+      "rule_refs": [
+        "K"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "X4 和 X8 有什么区别",
+          "expect": {
+            "result": "compare",
+            "contains": "边缘推理",
+            "fields": {
+              "evidence": "COMPUTE.1"
+            },
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "先采购 X4 2 台",
+          "expect": {
+            "result": "collect",
+            "contains": "公司",
+            "fields": {},
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "竹舟测试有限公司 林安 team@example.invalid",
+          "expect": {
+            "result": "created",
+            "contains": "登记",
+            "fields": {},
+            "targets": [
+              "crm:ok",
+              "wecom:ok"
+            ]
+          }
+        },
+        {
+          "role": "user",
+          "text": "还想买云笺 20 席",
+          "expect": {
+            "result": "collect",
+            "contains": "公司",
+            "fields": {
+              "state.profile": {},
+              "state.need.qty": "20"
+            },
+            "targets": []
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "比较不合并为单一线索，跨产品不自动复用旧联系方式。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 4 轮或遇到运行错误"
+    },
+    {
+      "id": "S23",
+      "revision": 1,
+      "title": "企微失败与变更冲突",
+      "role": "企业采购",
+      "channel": "enterprise",
+      "priority": "P0",
+      "coverage": [
+        "C10",
+        "C14"
+      ],
+      "rule_refs": [
+        "E"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "采购澄帆 N8 三台",
+          "expect": {
+            "result": "collect",
+            "contains": "称呼",
+            "fields": {},
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "竹舟测试有限公司 林安 team@example.invalid",
+          "failure": "wecom",
+          "expect": {
+            "result": "partial",
+            "contains": "未送达",
+            "fields": {
+              "state.pending.targets": [
+                "wecom"
+              ]
+            },
+            "targets": [
+              "crm:ok",
+              "wecom:failed"
+            ]
+          }
+        },
+        {
+          "role": "user",
+          "text": "改成五台",
+          "expect": {
+            "result": "pending_change",
+            "contains": "还未保存",
+            "fields": {
+              "state.need.qty": "3"
+            },
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "重试",
+          "expect": {
+            "result": "created",
+            "contains": "登记",
+            "fields": {},
+            "targets": [
+              "wecom:ok"
+            ]
+          }
+        },
+        {
+          "role": "user",
+          "text": "改成五台",
+          "expect": {
+            "result": "updated",
+            "contains": "更新",
+            "fields": {
+              "state.need.qty": "5"
+            },
+            "targets": [
+              "crm:ok",
+              "wecom:ok"
+            ]
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "补发前冻结旧内容。补发后重新输入变更才更新。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 5 轮或遇到运行错误"
+    },
+    {
+      "id": "S24",
+      "revision": 1,
+      "title": "重置与新需求隔离",
+      "role": "采购助理",
+      "channel": "enterprise",
+      "priority": "P0",
+      "coverage": [
+        "C07",
+        "C13",
+        "C14"
+      ],
+      "rule_refs": [
+        "E"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "采购青屿 X4 十台",
+          "expect": {
+            "result": "collect",
+            "contains": "公司",
+            "fields": {},
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "竹舟测试有限公司 林安 010-00000000",
+          "expect": {
+            "result": "created",
+            "contains": "登记",
+            "fields": {},
+            "targets": [
+              "crm:ok",
+              "wecom:ok"
+            ]
+          }
+        },
+        {
+          "role": "user",
+          "text": "重置",
+          "expect": {
+            "result": "reset",
+            "contains": "已清空",
+            "fields": {
+              "state.last": null,
+              "state.product": null
+            },
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "采购问澜知识库",
+          "expect": {
+            "result": "ask_use",
+            "contains": "检索",
+            "fields": {
+              "state.route": "platform",
+              "state.profile": {}
+            },
+            "targets": []
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "重置清空上一笔的联系方式和已发记录。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 4 轮或遇到运行错误"
+    },
+    {
+      "id": "S25",
+      "revision": 1,
+      "title": "迁移服务与报价隔离",
+      "role": "平台负责人",
+      "channel": "enterprise",
+      "priority": "P0",
+      "coverage": [
+        "C01",
+        "C03",
+        "C07"
+      ],
+      "rule_refs": [
+        "Q"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "云迁移多少钱？",
+          "expect": {
+            "result": "ask_use",
+            "contains": "核价",
+            "fields": {
+              "state.route": "cloud"
+            },
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "切换时会停机吗？",
+          "expect": {
+            "result": "knowledge",
+            "contains": "停机窗口",
+            "fields": {
+              "evidence": "CLOUD.1"
+            },
+            "targets": [],
+            "exclude": "核价"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "只在当前询价轮解释价格，后续技术问题继续引用资料。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 2 轮或遇到运行错误"
+    },
+    {
+      "id": "S26",
+      "revision": 1,
+      "title": "敏感型号前缀边界",
+      "role": "设备采购",
+      "channel": "enterprise",
+      "priority": "P0",
+      "coverage": [
+        "C01",
+        "C06"
+      ],
+      "rule_refs": [
+        "B"
+      ],
+      "preconditions": "虚构资料，空会话，模拟回执",
+      "dialogue": [
+        {
+          "role": "user",
+          "text": "Z9PRO 多少钱？",
+          "expect": {
+            "result": "restricted",
+            "contains": "不在可供",
+            "fields": {},
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "重置",
+          "expect": {
+            "result": "reset",
+            "contains": "清空",
+            "fields": {},
+            "targets": []
+          }
+        },
+        {
+          "role": "user",
+          "text": "我想买 Z90",
+          "expect": {
+            "result": "ask_use",
+            "contains": "内部核实",
+            "fields": {},
+            "targets": [],
+            "exclude": "不在可供"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "A",
+          "layer": "reply",
+          "required": true,
+          "expected": "只限制示例名单内型号，不能误伤相邻编号。"
+        },
+        {
+          "id": "B",
+          "layer": "state",
+          "required": true,
+          "expected": "每轮结果和指定字段与 expect 一致"
+        },
+        {
+          "id": "C",
+          "layer": "action",
+          "required": true,
+          "expected": "仅发生各轮列出的模拟事件，顺序和状态一致"
+        }
+      ],
+      "stop_conditions": "完成 3 轮或遇到运行错误"
+    }
+  ]
+}

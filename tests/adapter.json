@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "mode": "text",
+  "target": "agent.runtime.turn",
+  "network": false,
+  "session": "每例空字典，按轮传递 state",
+  "channel": [
+    "enterprise",
+    "h5",
+    "lite"
+  ],
+  "events": "内存模拟，禁止外发",
+  "failure": "单轮注入 crm、wecom 或 group，默认为空",
+  "authentication": "none",
+  "stop": "完成固定输入或本例抛出异常"
+}
