@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sales Lab · 售前对话实验室</title>
+<style>/*__THEME__*/</style>
+</head>
+<body>
+<header>
+  <div class="frame nav">
+    <div class="brand"><svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#113c39"/><path d="M8 14L18 8L28 14L18 20Z" fill="#8EE9CD"/><path d="M8 19L18 25L28 19M8 24L18 30L28 24" stroke="#D9FFF2" stroke-width="2.4" stroke-linejoin="round"/></svg>Sales Lab <span>售前对话实验室</span></div>
+    <div class="switch"><button id="replay" class="on">场景回放</button><button id="chat">自由对话</button></div>
+  </div>
+</header>
+<main class="frame">
+  <section class="intro">
+    <div><div class="overline"><i></i> SALES ASSISTANT &nbsp; / &nbsp; <span id="mode">REPLAY</span></div>
+    <h1 id="headline">一笔销售线索是怎样形成的？</h1>
+    <p id="byline">选择场景，逐轮查看助手的回复、记住的信息和触发的动作。全部使用虚构资料。</p></div>
+    <div class="stats" id="stats"></div>
+  </section>
+  <div class="layout">
+    <aside class="panel left" id="sidebar">
+      <div id="browse">
+        <div class="heading">场景库 <small id="count"></small></div>
+        <input type="search" id="filter" placeholder="搜索场景、问题或编号" aria-label="搜索场景">
+        <div id="tabs"></div>
+        <nav id="list" aria-label="测试场景"></nav>
+      </div>
+      <div id="setup" hidden>
+        <div class="heading">本地测试台</div>
+        <label>接入渠道<select id="channel"><option value="enterprise">企业版</option><option value="h5">H5 专版</option><option value="lite">只读版</option></select></label>
+        <label>下一轮模拟故障<select id="failure"><option value="">正常执行</option><option value="crm">CRM 未送达</option><option value="wecom">企微未送达</option><option value="group">建群失败</option></select></label>
+        <button id="reset">重开会话</button>
+        <div class="heading">点击填入示例</div><div id="samples"></div>
+      </div>
+    </aside>
+    <article class="panel stage">
+      <div id="casehead"></div>
+      <div id="history" aria-live="polite"></div>
+      <div id="player"><button id="prev" aria-label="上一轮">‹</button><div id="track"></div><button id="next" aria-label="下一轮">›</button></div>
+      <form id="send" hidden><input id="query" autocomplete="off" maxlength="600" placeholder="只输入虚构资料，回车发送" aria-label="发送消息" required><button type="submit">发送</button></form>
+    </article>
+    <aside class="panel inspector">
+      <div class="heading">本轮观察 <small id="round"></small></div>
+      <div id="inspect"></div>
+    </aside>
+  </div>
+  <footer><span>Sales Lab &nbsp; / &nbsp; 本地演示</span><span>内存模拟 · 无真实客户 · 不向企业发送消息</span></footer>
+</main>
+<dialog id="help">
+  <button class="close" aria-label="关闭" onclick="this.closest('dialog').close()">×</button>
+  <h2>打开本地对话</h2>
+  <p>当前文件支持离线回放。自由对话需要在项目根目录打开终端，运行以下命令。</p>
+  <pre>python run.py --web</pre>
+  <p>随后在浏览器访问 <strong>http://127.0.0.1:8765</strong>，选择“自由对话”。关闭时在终端按 Ctrl+C。</p>
+</dialog>
+<script type="application/json" id="records">__REPLAYS__</script>
+<script>/*__CLIENT__*/</script>
+</body>
+</html>
